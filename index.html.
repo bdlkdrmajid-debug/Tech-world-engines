@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tech World Mobiles — POS, IMEI Stock & Kumbukumbu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #receipt-modal, #receipt-modal * { visibility: visible !important; }
+      #receipt-modal { position: fixed; inset: 0; background: #fff !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[100] hidden max-w-sm rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-3 text-sm font-medium text-white shadow-2xl backdrop-blur"></div>
+
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-4">
+    <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-7 shadow-2xl">
+      <div class="mb-6 text-center">
+        <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-2xl font-extrabold text-white shadow-lg shadow-indigo-600/30">TW</div>
+        <h1 id="login-shop-title" class="text-2xl font-extrabold tracking-tight text-white">Tech World Mobiles</h1>
+        <p class="mt-1 text-xs text-slate-400">Protected Staff Login • Kumbukumbu &amp; IMEI Vault</p>
+      </div>
+
+      <form action="javascript:void(0);" onsubmit="return false;" class="space-y-4">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Username</label>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Enter username"
+            class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Password</label>
+          <div class="relative">
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password"
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 pr-12 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none" />
+            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-white">Show</button>
+          </div>
+        </div>
+        <p id="login-error" class="hidden rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"></p>
+        <button type="button" onclick="handleLogin(event)"
+          class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white transition hover:bg-indigo-500 active:scale-[0.99]">
+          Sign In
+        </button>
+      </form>
+      <div class="mt-5 flex items-center justify-between border-t border-slate-800 pt-4 text-[11px] text-slate-500">
+        <span id="login-clock" class="tabular-nums">--:--:--</span>
+        <span id="login-sync-badge">Local Backup Ready</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-shell" class="hidden min-h-screen flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-base font-extrabold text-white">TW</div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="header-shop-name" class="text-base font-bold text-white">Tech World Mobiles</span>
+              <span id="sync-status-pill" class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Local + Backup</span>
+            </div>
+            <p class="text-[11px] text-slate-400 tabular-nums"><span id="live-date">---</span> • <span id="live-clock">--:--:--</span> (EAT)</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="hidden text-right sm:block">
+            <div id="current-user-name" class="text-xs font-bold text-white">User</div>
+            <div id="current-user-role" class="text-[10px] uppercase tracking-wider text-indigo-400">Role</div>
+          </div>
+          <button onclick="exportBackupJSON()" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800">JSON</button>
+          <button onclick="exportSalesCSV()" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800">CSV</button>
+          <button onclick="logoutUser()" class="rounded-lg bg-rose-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500">Lock</button>
+        </div>
+      </div>
+
+      <!-- Nav Tabs -->
+      <nav class="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2.5">
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">Dashboard</button>
+        <button data-tab="pos" onclick="switchTab('pos')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">POS &amp; Checkout</button>
+        <button data-tab="stock" onclick="switchTab('stock')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">Stock &amp; IMEI</button>
+        <button data-tab="debts" onclick="switchTab('debts')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">Debts (Madeni)</button>
+        <button data-tab="history" onclick="switchTab('history')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">Kumbukumbu</button>
+        <button data-tab="settings" onclick="switchTab('settings')" class="nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition">Settings &amp; Staff</button>
+      </nav>
+    </header>
+
+    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+      <!-- DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel space-y-6">
+        <div id="kpi-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wider text-slate-300">Staff Sales Performance</h2>
+            <div id="staff-performance" class="space-y-3"></div>
+          </div>
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wider text-slate-300">Recent Activity</h2>
+            <div id="recent-activity" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- POS -->
+      <section id="tab-pos" class="tab-panel hidden">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 lg:col-span-7">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">Select Phone From Stock</h2>
+              <input id="pos-search" oninput="renderPosStockDropdown()" type="text" placeholder="Search IMEI, brand, model..."
+                class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white sm:w-64 focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div id="pos-stock-list" class="max-h-[420px] space-y-2 overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 lg:col-span-5">
+            <h2 class="text-base font-bold text-white">Sale &amp; Receipt Checkout</h2>
+            <div id="pos-selected-box" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-4 text-xs text-slate-400">
+              No phone selected yet. Pick an item from stock.
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Customer Name</label>
+                <input id="pos-customer" type="text" placeholder="Customer full name" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Customer Phone</label>
+                <input id="pos-phone" type="text" placeholder="Phone number" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Selling Price (TZS)</label>
+                <input id="pos-price" oninput="updatePosCalculations()" type="number" min="0" placeholder="0" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white tabular-nums" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Amount Paid Now (TZS)</label>
+                <input id="pos-paid" oninput="updatePosCalculations()" type="number" min="0" placeholder="0" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white tabular-nums" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Payment Mode</label>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" data-pay="Cash" onclick="setPaymentMode('Cash')" class="pay-btn rounded-lg border border-indigo-500 bg-indigo-600 py-2 text-xs font-semibold text-white">Cash</button>
+                  <button type="button" data-pay="Mobile" onclick="setPaymentMode('Mobile')" class="pay-btn rounded-lg border border-slate-700 bg-slate-950 py-2 text-xs font-semibold text-slate-300">Mobile</button>
+                  <button type="button" data-pay="Credit" onclick="setPaymentMode('Credit')" class="pay-btn rounded-lg border border-slate-700 bg-slate-950 py-2 text-xs font-semibold text-slate-300">Credit</button>
+                </div>
+              </div>
+              <div id="pos-seller-wrap">
+                <label class="mb-1 block text-xs font-semibold text-slate-400">Sold By</label>
+                <select id="pos-seller" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"></select>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between rounded-xl bg-slate-950 px-4 py-3 text-xs">
+              <span class="text-slate-400">Balance Due (Deni):</span>
+              <span id="pos-balance-preview" class="text-sm font-bold text-emerald-400 tabular-nums">0 TZS</span>
+            </div>
+
+            <button onclick="completeSale()" class="w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-500">
+              Complete Sale &amp; Record
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STOCK -->
+      <section id="tab-stock" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2">
+            <input id="stock-search" oninput="renderStockTable()" type="text" placeholder="Search IMEI, model, brand..."
+              class="w-64 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white" />
+            <select id="stock-filter-remarks" onchange="renderStockTable()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white">
+              <option value="ALL">All Remarks</option>
+              <option value="In Stock">In Stock</option>
+              <option value="Sold">Sold</option>
+            </select>
+          </div>
+          <button onclick="openAddPhoneModal()" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-500">+ Add Phone to Stock</button>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Brand &amp; Model</th>
+                <th class="px-4 py-3">IMEI</th>
+                <th class="px-4 py-3">Condition</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Sell Price</th>
+                <th class="px-4 py-3">Remarks</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="stock-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- DEBTS -->
+      <section id="tab-debts" class="tab-panel hidden space-y-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <h2 class="text-base font-bold text-white">Active Debts (Madeni)</h2>
+          <p class="text-xs text-slate-400">Receipts remain locked until balance is 0 TZS. Returned/Failed phones are cleared from debts automatically.</p>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3">Phone / IMEI</th>
+                <th class="px-4 py-3">Total</th>
+                <th class="px-4 py-3">Paid</th>
+                <th class="px-4 py-3">Balance</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="debts-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- KUMBUKUMBU -->
+      <section id="tab-history" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-base font-bold text-white">Kumbukumbu (Sales &amp; Returns Ledger)</h2>
+          <input id="history-search" oninput="renderHistoryTable()" type="text" placeholder="Search receipt, customer, IMEI..."
+            class="w-64 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white" />
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Date &amp; Time</th>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3">Device / IMEI</th>
+                <th class="px-4 py-3">Sold By</th>
+                <th class="px-4 py-3">Amount</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3 text-right">Receipt &amp; Return</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SETTINGS & STAFF -->
+      <section id="tab-settings" class="tab-panel hidden space-y-6">
+        <!-- Shop & Receipt Details -->
+        <div class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-white">Shop &amp; Receipt Details (Taarifa za Duka na Risiti)</h2>
+              <p class="text-xs text-slate-400">Edit your own shop name, phone/WhatsApp, location, and the exact text printed on every receipt.</p>
+            </div>
+            <button id="save-shop-profile-btn" onclick="saveShopProfile()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500">Save Shop &amp; Receipt Info</button>
+          </div>
+          <div id="shop-profile-lock-note" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+            Only Admin can edit shop and receipt details.
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">Shop Name</label>
+              <input id="cfg-shop-name" type="text" placeholder="Your shop name" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">Phone / WhatsApp</label>
+              <input id="cfg-shop-phone" type="text" placeholder="+255 ..." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">Location / Street</label>
+              <input id="cfg-shop-location" type="text" placeholder="Area, building, city" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">TIN / Reg No. (Optional)</label>
+              <input id="cfg-shop-tin" type="text" placeholder="Optional" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">Receipt Header Label</label>
+              <input id="cfg-receipt-header" type="text" placeholder="Official Sales Receipt" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-400">Receipt Footer Message</label>
+              <input id="cfg-receipt-footer" type="text" placeholder="Warranty & thank you note" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <!-- Cloud Sync Setup -->
+          <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <h2 class="text-base font-bold text-white">Multi-Device Cloud Sync (Firebase)</h2>
+            <p class="text-xs text-slate-400">Paste the same Firebase Web config JSON on every shop device so stock, sales, debts, returns, and shop info sync in real time.</p>
+            <textarea id="firebase-config-input" rows="6" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'
+              class="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-emerald-300"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="saveConfigCloud()" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500">Connect &amp; Sync This Device</button>
+              <button onclick="clearConfigCloud()" class="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800">Use Local Only</button>
+            </div>
+          </div>
+
+          <!-- Staff Accounts -->
+          <div class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <h2 class="text-base font-bold text-white">Staff Accounts &amp; Passwords</h2>
+            <div id="staff-admin-form" class="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+              <input id="new-staff-name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <input id="new-staff-user" type="text" placeholder="Username" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <input id="new-staff-pass" type="password" placeholder="Password" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <div class="flex gap-1.5">
+                <select id="new-staff-role" class="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white">
+                  <option value="Salesperson">Sales</option>
+                  <option value="Admin">Admin</option>
+                </select>
+                <button onclick="addStaffAccount()" class="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500">Add</button>
+              </div>
+            </div>
+            <div id="staff-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ADD PHONE MODAL -->
+  <div id="add-phone-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-lg space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Add Phone to Stock</h3>
+        <button onclick="closeAddPhoneModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-400">Brand</label>
+          <select id="add-brand" onchange="toggleBrandFields()" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white">
+            <option value="Apple">Apple (iPhone)</option>
+            <option value="Samsung">Samsung</option>
+            <option value="Google Pixel">Google Pixel</option>
+            <option value="Xiaomi">Xiaomi</option>
+            <option value="Tecno">Tecno</option>
+            <option value="Infinix">Infinix</option>
+            <option value="Oppo">Oppo</option>
+            <option value="Vivo">Vivo</option>
+            <option value="Huawei">Huawei</option>
+            <option value="OnePlus">OnePlus</option>
+            <option value="Nokia">Nokia</option>
+            <option value="Realme">Realme</option>
+            <option value="Sony">Sony</option>
+            <option value="Motorola">Motorola</option>
+            <option value="Itel">Itel</option>
+            <option value="Honor">Honor</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-400">Model</label>
+          <input id="add-model" type="text" placeholder="e.g. iPhone 14 Pro / S24 Ultra" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-400">IMEI Number</label>
+          <input id="add-imei" type="text" placeholder="15-digit IMEI" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-400">Condition</label>
+          <select id="add-condition" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white">
+            <option value="Boxed">Boxed (New)</option>
+            <option value="Used [DXB]">Used [DXB]</option>
+          </select>
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-400">Selling Price (TZS)</label>
+          <input id="add-sell-price" type="number" min="0" placeholder="0" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white tabular-nums" />
+        </div>
+      </div>
+
+      <!-- Apple-only flags -->
+      <div id="apple-flags-box" class="rounded-xl border border-indigo-500/30 bg-indigo-950/30 p-3.5">
+        <p class="mb-2 text-xs font-semibold text-indigo-300">iPhone Messages (Status)</p>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+          <label class="flex items-center gap-2"><input id="flag-bm" type="checkbox" class="rounded" /> BM (Battery)</label>
+          <label class="flex items-center gap-2"><input id="flag-dm" type="checkbox" class="rounded" /> DM (Display)</label>
+          <label class="flex items-center gap-2"><input id="flag-cm" type="checkbox" class="rounded" /> CM (Camera)</label>
+          <label class="flex items-center gap-2"><input id="flag-fid" type="checkbox" class="rounded" /> FID (Face ID)</label>
+        </div>
+      </div>
+
+      <!-- Apple & Pixel Battery Health -->
+      <div id="bh-box" class="hidden">
+        <label class="mb-1 block text-xs font-semibold text-slate-400">Battery Health (BH %)</label>
+        <input id="add-bh" type="text" placeholder="e.g. 92%" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeAddPhoneModal()" class="rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300">Cancel</button>
+        <button onclick="saveNewPhone()" class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-500">Save to Stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEBT PAYMENT MODAL -->
+  <div id="debt-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-sm space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-6">
+      <h3 class="text-base font-bold text-white">Pay Debt (Lipa Deni)</h3>
+      <p id="debt-modal-info" class="text-xs text-slate-400"></p>
+      <input id="debt-pay-amount" type="number" min="1" placeholder="Amount to pay (TZS)" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white tabular-nums" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeDebtModal()" class="rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300">Cancel</button>
+        <button onclick="submitDebtPayment()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500">Record Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECEIPT MODAL -->
+  <div id="receipt-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl">
+      <div id="receipt-content" class="space-y-3 text-xs"></div>
+      <div class="no-print mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+        <button onclick="downloadReceiptPNG()" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500">Download PNG</button>
+        <button onclick="window.print()" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">Print</button>
+        <button onclick="closeReceiptModal()" class="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const STORAGE_KEY = "twm_local_backup_v1";
+    const CLOUD_CFG_KEY = "twm_firebase_config_v1";
+    const TZ = "Africa/Dar_es_Salaam";
+
+    const defaultShopProfile = () => ({
+      shopName: "Tech World Mobiles",
+      phone: "",
+      location: "",
+      tin: "",
+      receiptHeader: "Official Sales Receipt",
+      receiptFooter: "Thank you for your business."
+    });
+
+    const defaultState = () => ({
+      shopProfile: defaultShopProfile(),
+      users: [
+        { id: "u-admin", name: "Owner Admin", username: "admin", passwordHash: hashPass("techworld123"), role: "Admin" }
+      ],
+      stock: [],
+      sales: []
+    });
+
+    function hashPass(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16);
+    }
+
+    let state = loadLocalBackup();
+    let currentUser = null;
+    let selectedPhoneId = null;
+    let paymentMode = "Cash";
+    let activeDebtSaleId = null;
+    let db = null;
+    let unsubs = [];
+
+    window.onerror = function (msg) {
+      showToast("System guard caught an error: " + msg, "error");
+    };
+    window.addEventListener("unhandledrejection", (e) => {
+      showToast("Sync warning: " + (e.reason?.message || "Connection issue"), "error");
+    });
+
+    function loadLocalBackup() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        return {
+          shopProfile: { ...defaultShopProfile(), ...(parsed.shopProfile || {}) },
+          users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users : defaultState().users,
+          stock: Array.isArray(parsed.stock) ? parsed.stock : [],
+          sales: Array.isArray(parsed.sales) ? parsed.sales : []
+        };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveLocalBackup() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn("Backup write failed:", e);
+      }
+    }
+
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatTZS(n) {
+      return Number(n || 0).toLocaleString("en-US") + " TZS";
+    }
+
+    function nowEAT() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString("en-GB", { timeZone: TZ, year: "numeric", month: "short", day: "2-digit" });
+      const timeStr = now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      return { dateStr, timeStr, full: `${dateStr} ${timeStr}` };
+    }
+
+    function updateClock() {
+      const { dateStr, timeStr } = nowEAT();
+      const dEl = document.getElementById("live-date");
+      const cEl = document.getElementById("live-clock");
+      const lEl = document.getElementById("login-clock");
+      if (dEl) dEl.textContent = dateStr;
+      if (cEl) cEl.textContent = timeStr;
+      if (lEl) lEl.textContent = `${dateStr} • ${timeStr}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function applyShopBranding() {
+      const p = state.shopProfile || defaultShopProfile();
+      document.title = `${p.shopName || "Shop"} — POS, IMEI Stock & Kumbukumbu`;
+      const hName = document.getElementById("header-shop-name");
+      const lTitle = document.getElementById("login-shop-title");
+      if (hName) hName.textContent = p.shopName || "Shop";
+      if (lTitle) lTitle.textContent = p.shopName || "Shop";
+
+      const isAdmin = currentUser?.role === "Admin";
+      const fields = [
+        ["cfg-shop-name", p.shopName],
+        ["cfg-shop-phone", p.phone],
+        ["cfg-shop-location", p.location],
+        ["cfg-shop-tin", p.tin],
+        ["cfg-receipt-header", p.receiptHeader],
+        ["cfg-receipt-footer", p.receiptFooter]
+      ];
+      fields.forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (document.activeElement !== el) el.value = val || "";
+        el.disabled = !isAdmin;
+      });
+      const saveBtn = document.getElementById("save-shop-profile-btn");
+      const lockNote = document.getElementById("shop-profile-lock-note");
+      if (saveBtn) saveBtn.classList.toggle("hidden", !isAdmin);
+      if (lockNote) lockNote.classList.toggle("hidden", isAdmin);
+    }
+
+    window.saveShopProfile = async () => {
+      if (currentUser?.role !== "Admin") return showToast("Only Admin can update shop details.", "error");
+      const profile = {
+        shopName: document.getElementById("cfg-shop-name").value.trim() || "Tech World Mobiles",
+        phone: document.getElementById("cfg-shop-phone").value.trim(),
+        location: document.getElementById("cfg-shop-location").value.trim(),
+        tin: document.getElementById("cfg-shop-tin").value.trim(),
+        receiptHeader: document.getElementById("cfg-receipt-header").value.trim() || "Official Sales Receipt",
+        receiptFooter: document.getElementById("cfg-receipt-footer").value.trim()
+      };
+      state.shopProfile = profile;
+      saveLocalBackup();
+      applyShopBranding();
+      if (db) {
+        try {
+          await setDoc(doc(db, "twm_settings", "profile"), profile);
+        } catch (e) {
+          showToast("Saved locally; sync warning: " + e.message, "error");
+        }
+      }
+      showToast("Shop & receipt details saved!");
+    };
+
+    function showToast(msg, type = "ok") {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-[100] max-w-sm rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl backdrop-blur ${
+        type === "error" ? "border-rose-500/50 bg-rose-950/95 text-rose-200" : "border-emerald-500/50 bg-slate-900/95 text-emerald-200"
+      }`;
+      el.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    window.togglePasswordVisibility = () => {
+      const inp = document.getElementById("login-password");
+      inp.type = inp.type === "password" ? "text" : "password";
+    };
+
+    window.handleLogin = (e) => {
+      if (e) e.preventDefault();
+      const u = document.getElementById("login-username").value.trim().toLowerCase();
+      const p = document.getElementById("login-password").value;
+      const errEl = document.getElementById("login-error");
+
+      const user = state.users.find(x => x.username.toLowerCase() === u && x.passwordHash === hashPass(p));
+      if (!user) {
+        errEl.textContent = "Invalid username or password.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      errEl.classList.add("hidden");
+      currentUser = user;
+      document.getElementById("login-screen").classList.add("hidden");
+      const shell = document.getElementById("app-shell");
+      shell.classList.remove("hidden");
+      shell.classList.add("flex");
+      document.getElementById("current-user-name").textContent = user.name;
+      document.getElementById("current-user-role").textContent = user.role;
+      document.getElementById("pos-seller-wrap").classList.toggle("hidden", user.role !== "Admin");
+      document.getElementById("staff-admin-form").classList.toggle("hidden", user.role !== "Admin");
+      switchTab("dashboard");
+      renderAll();
+      showToast(`Welcome back, ${user.name}`);
+    };
+
+    window.logoutUser = () => {
+      currentUser = null;
+      document.getElementById("login-password").value = "";
+      document.getElementById("app-shell").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("flex");
+      document.getElementById("login-screen").classList.remove("hidden");
+    };
+
+    window.switchTab = (tab) => {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById("tab-" + tab).classList.remove("hidden");
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-tab rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+          active ? "bg-indigo-600 text-white" : "text-slate-400 hover:bg-slate-900 hover:text-white"
+        }`;
+      });
+    };
+
+    async function initCloud() {
+      const raw = localStorage.getItem(CLOUD_CFG_KEY) || (typeof __firebase_config !== "undefined" ? __firebase_config : "");
+      const input = document.getElementById("firebase-config-input");
+      if (input && localStorage.getItem(CLOUD_CFG_KEY)) input.value = localStorage.getItem(CLOUD_CFG_KEY);
+      if (!raw) return;
+
+      try {
+        const cfg = JSON.parse(raw);
+        const app = initializeApp(cfg, "twm-cloud");
+        const auth = getAuth(app);
+        await signInAnonymously(auth);
+        db = getFirestore(app);
+        document.getElementById("sync-status-pill").textContent = "Cloud Sync Live";
+        document.getElementById("login-sync-badge").textContent = "Cloud Sync Enabled";
+
+        unsubs.forEach(u => u && u());
+        unsubs = [];
+
+        const bindCol = (colName, key) => {
+          const unsub = onSnapshot(collection(db, "twm_" + colName), (snap) => {
+            const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (key === "users" && !items.length) return;
+            state[key] = items;
+            saveLocalBackup();
+            renderAll();
+          }, (err) => {
+            showToast("Cloud listener paused: " + err.message, "error");
+          });
+          unsubs.push(unsub);
+        };
+
+        const profileUnsub = onSnapshot(doc(db, "twm_settings", "profile"), (snap) => {
+          if (snap.exists()) {
+            state.shopProfile = { ...defaultShopProfile(), ...snap.data() };
+            saveLocalBackup();
+            applyShopBranding();
+          }
+        }, (err) => {
+          showToast("Profile sync paused: " + err.message, "error");
+        });
+        unsubs.push(profileUnsub);
+
+        bindCol("stock", "stock");
+        bindCol("sales", "sales");
+        bindCol("users", "users");
+      } catch (e) {
+        showToast("Cloud setup error: " + e.message, "error");
+      }
+    }
+
+    async function persistItem(colName, item) {
+      saveLocalBackup();
+      if (!db) return;
+      try {
+        await setDoc(doc(db, "twm_" + colName, item.id), item);
+      } catch (e) {
+        showToast("Sync queued locally: " + e.message, "error");
+      }
+    }
+
+    async function removeItem(colName, id) {
+      saveLocalBackup();
+      if (!db) return;
+      try {
+        await deleteDoc(doc(db, "twm_" + colName, id));
+      } catch (e) {
+        showToast("Delete sync error: " + e.message, "error");
+      }
+    }
+
+    window.saveConfigCloud = () => {
+      const val = document.getElementById("firebase-config-input").value.trim();
+      try {
+        JSON.parse(val);
+        localStorage.setItem(CLOUD_CFG_KEY, val);
+        initCloud();
+        showToast("Cloud config saved & syncing!");
+      } catch {
+        showToast("Invalid JSON config.", "error");
+      }
+    };
+
+    window.clearConfigCloud = () => {
+      localStorage.removeItem(CLOUD_CFG_KEY);
+      db = null;
+      document.getElementById("sync-status-pill").textContent = "Local + Backup";
+      showToast("Switched to local storage.");
+    };
+
+    window.openAddPhoneModal = () => {
+      document.getElementById("add-phone-modal").classList.remove("hidden");
+      document.getElementById("add-phone-modal").classList.add("flex");
+      toggleBrandFields();
+    };
+    window.closeAddPhoneModal = () => {
+      document.getElementById("add-phone-modal").classList.add("hidden");
+      document.getElementById("add-phone-modal").classList.remove("flex");
+    };
+    window.toggleBrandFields = () => {
+      const brand = document.getElementById("add-brand").value;
+      const isApple = brand === "Apple";
+      const isPixel = brand === "Google Pixel";
+      document.getElementById("apple-flags-box").classList.toggle("hidden", !isApple);
+      document.getElementById("bh-box").classList.toggle("hidden", !(isApple || isPixel));
+    };
+
+    window.saveNewPhone = async () => {
+      try {
+        const brand = document.getElementById("add-brand").value;
+        const model = document.getElementById("add-model").value.trim();
+        const imei = document.getElementById("add-imei").value.trim();
+        const condition = document.getElementById("add-condition").value;
+        const sellPrice = Number(document.getElementById("add-sell-price").value || 0);
+        const bh = document.getElementById("add-bh").value.trim();
+
+        if (!model || !imei) return showToast("Model and IMEI are required.", "error");
+        if (state.stock.some(p => p.imei === imei && p.remarks === "In Stock")) {
+          return showToast("This IMEI is already in stock!", "error");
+        }
+
+        const flags = [];
+        if (brand === "Apple") {
+          if (document.getElementById("flag-bm").checked) flags.push("BM");
+          if (document.getElementById("flag-dm").checked) flags.push("DM");
+          if (document.getElementById("flag-cm").checked) flags.push("CM");
+          if (document.getElementById("flag-fid").checked) flags.push("FID");
+        }
+
+        const item = {
+          id: "ph-" + Date.now(),
+          brand,
+          model,
+          imei,
+          condition,
+          sellPrice,
+          flags,
+          bh: (brand === "Apple" || brand === "Google Pixel") ? bh : "",
+          remarks: "In Stock",
+          createdAt: nowEAT().full
+        };
+
+        state.stock.unshift(item);
+        await persistItem("stock", item);
+        closeAddPhoneModal();
+        renderAll();
+        showToast("Phone added to stock!");
+      } catch (e) {
+        showToast("Could not save phone: " + e.message, "error");
+      }
+    };
+
+    window.deletePhone = async (id) => {
+      state.stock = state.stock.filter(p => p.id !== id);
+      await removeItem("stock", id);
+      renderAll();
+      showToast("Phone removed.");
+    };
+
+    window.renderPosStockDropdown = () => {
+      const q = (document.getElementById("pos-search")?.value || "").toLowerCase();
+      const list = document.getElementById("pos-stock-list");
+      const available = state.stock.filter(p =>
+        p.remarks === "In Stock" &&
+        (`${p.brand} ${p.model} ${p.imei} ${p.condition}`.toLowerCase().includes(q))
+      );
+
+      if (!available.length) {
+        list.innerHTML = `<div class="rounded-xl border border-slate-800 p-4 text-center text-xs text-slate-500">No available phones match.</div>`;
+        return;
+      }
+
+      list.innerHTML = available.map(p => `
+        <button onclick="selectPhoneForPos('${p.id}')" class="w-full rounded-xl border ${selectedPhoneId === p.id ? "border-indigo-500 bg-indigo-950/40" : "border-slate-800 bg-slate-950/70 hover:border-slate-700"} p-3 text-left transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">${escapeHTML(p.brand)} ${escapeHTML(p.model)}</span>
+            <span class="text-xs font-bold text-emerald-400 tabular-nums">${formatTZS(p.sellPrice)}</span>
+          </div>
+          <div class="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-400">
+            <span>IMEI: ${escapeHTML(p.imei)}</span>
+            <span>• ${escapeHTML(p.condition)}</span>
+            ${p.bh ? `<span>• BH: ${escapeHTML(p.bh)}</span>` : ""}
+            ${p.flags?.length ? `<span class="text-amber-300">• ${escapeHTML(p.flags.join(", "))}</span>` : ""}
+          </div>
+        </button>
+      `).join("");
+    };
+
+    window.selectPhoneForPos = (id) => {
+      selectedPhoneId = id;
+      const p = state.stock.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById("pos-price").value = p.sellPrice || 0;
+      document.getElementById("pos-paid").value = paymentMode === "Credit" ? 0 : (p.sellPrice || 0);
+      document.getElementById("pos-selected-box").innerHTML = `
+        <div class="font-bold text-white">${escapeHTML(p.brand)} ${escapeHTML(p.model)} (${escapeHTML(p.condition)})</div>
+        <div class="text-slate-400">IMEI: ${escapeHTML(p.imei)} ${p.bh ? `• BH: ${escapeHTML(p.bh)}` : ""}</div>
+      `;
+      updatePosCalculations();
+      renderPosStockDropdown();
+    };
+
+    window.setPaymentMode = (mode) => {
+      paymentMode = mode;
+      document.querySelectorAll(".pay-btn").forEach(b => {
+        const active = b.dataset.pay === mode;
+        b.className = `pay-btn rounded-lg border py-2 text-xs font-semibold ${active ? "border-indigo-500 bg-indigo-600 text-white" : "border-slate-700 bg-slate-950 text-slate-300"}`;
+      });
+      if (mode === "Credit") document.getElementById("pos-paid").value = 0;
+      updatePosCalculations();
+    };
+
+    window.updatePosCalculations = () => {
+      const price = Number(document.getElementById("pos-price").value || 0);
+      const paid = Number(document.getElementById("pos-paid").value || 0);
+      const bal = Math.max(0, price - paid);
+      const el = document.getElementById("pos-balance-preview");
+      el.textContent = formatTZS(bal);
+      el.className = `text-sm font-bold tabular-nums ${bal > 0 ? "text-amber-400" : "text-emerald-400"}`;
+    };
+
+    window.completeSale = async () => {
+      try {
+        const phone = state.stock.find(p => p.id === selectedPhoneId && p.remarks === "In Stock");
+        if (!phone) return showToast("Please select an available phone from stock.", "error");
+
+        const customer = document.getElementById("pos-customer").value.trim() || "Walk-in Customer";
+        const customerPhone = document.getElementById("pos-phone").value.trim();
+        const totalAmount = Number(document.getElementById("pos-price").value || 0);
+        const amountPaid = Number(document.getElementById("pos-paid").value || 0);
+        const balanceDue = Math.max(0, totalAmount - amountPaid);
+
+        const sellerSelect = document.getElementById("pos-seller");
+        const soldBy = currentUser.role === "Admin" && sellerSelect.value ? sellerSelect.value : currentUser.name;
+
+        const sale = {
+          id: "sl-" + Date.now(),
+          receiptNo: "TWM-" + Math.floor(100000 + Math.random() * 900000),
+          dateTime: nowEAT().full,
+          phoneId: phone.id,
+          brand: phone.brand,
+          model: phone.model,
+          imei: phone.imei,
+          condition: phone.condition,
+          flags: phone.flags || [],
+          bh: phone.bh || "",
+          customer,
+          customerPhone,
+          soldBy,
+          paymentMode,
+          totalAmount,
+          amountPaid,
+          balanceDue,
+          status: balanceDue > 0 ? "Debt" : "Paid"
+        };
+
+        phone.remarks = "Sold";
+        state.sales.unshift(sale);
+
+        await persistItem("stock", phone);
+        await persistItem("sales", sale);
+
+        selectedPhoneId = null;
+        document.getElementById("pos-customer").value = "";
+        document.getElementById("pos-phone").value = "";
+        document.getElementById("pos-price").value = "";
+        document.getElementById("pos-paid").value = "";
+        document.getElementById("pos-selected-box").textContent = "No phone selected yet. Pick an item from stock.";
+        updatePosCalculations();
+        renderAll();
+
+        if (balanceDue > 0) {
+          showToast("Sale recorded as Debt. Receipt locked until debt is cleared.");
+        } else {
+          showToast("Sale complete! Receipt unlocked.");
+          window.viewReceiptById(sale.id);
+        }
+      } catch (e) {
+        showToast("Sale error: " + e.message, "error");
+      }
+    };
+
+    window.openDebtModal = (saleId) => {
+      const s = state.sales.find(x => x.id === saleId);
+      if (!s) return;
+      activeDebtSaleId = saleId;
+      document.getElementById("debt-modal-info").textContent = `${s.customer} • Balance: ${formatTZS(s.balanceDue)}`;
+      document.getElementById("debt-pay-amount").value = s.balanceDue;
+      document.getElementById("debt-modal").classList.remove("hidden");
+      document.getElementById("debt-modal").classList.add("flex");
+    };
+    window.closeDebtModal = () => {
+      activeDebtSaleId = null;
+      document.getElementById("debt-modal").classList.add("hidden");
+      document.getElementById("debt-modal").classList.remove("flex");
+    };
+    window.submitDebtPayment = async () => {
+      const s = state.sales.find(x => x.id === activeDebtSaleId);
+      if (!s) return;
+      const pay = Number(document.getElementById("debt-pay-amount").value || 0);
+      if (pay <= 0) return showToast("Enter valid amount.", "error");
+      s.amountPaid = Number(s.amountPaid || 0) + pay;
+      s.balanceDue = Math.max(0, Number(s.totalAmount || 0) - s.amountPaid);
+      s.status = s.balanceDue === 0 ? "Paid" : "Debt";
+      await persistItem("sales", s);
+      closeDebtModal();
+      renderAll();
+      showToast(s.balanceDue === 0 ? "Debt cleared! Receipt is now unlocked." : "Partial payment recorded.");
+    };
+
+    window.markSaleReturned = async (saleId) => {
+      const s = state.sales.find(x => x.id === saleId);
+      if (!s || s.status === "Returned") return;
+      s.status = "Returned";
+      s.balanceDue = 0;
+      s.returnedAt = nowEAT().full;
+
+      const phone = state.stock.find(p => p.id === s.phoneId);
+      if (phone) {
+        phone.remarks = "In Stock";
+        await persistItem("stock", phone);
+      }
+      await persistItem("sales", s);
+      renderAll();
+      showToast("Marked Returned/Failed. Debt cleared & phone restocked.");
+    };
+
+    window.viewReceiptById = (saleId) => {
+      const s = state.sales.find(x => x.id === saleId);
+      if (!s) return showToast("Receipt not found.", "error");
+      if (s.status === "Returned") return showToast("Returned/Failed sale has no active receipt.", "error");
+      if (Number(s.balanceDue || 0) > 0) return showToast("Receipt locked until debt is fully paid!", "error");
+
+      const p = state.shopProfile || defaultShopProfile();
+      document.getElementById("receipt-content").innerHTML = `
+        <div class="border-b border-dashed border-slate-300 pb-3 text-center">
+          <div class="text-lg font-extrabold tracking-tight">${escapeHTML(p.shopName || "Shop")}</div>
+          <div class="text-[11px] text-slate-600">${escapeHTML(p.receiptHeader || "Official Sales Receipt")} • ${escapeHTML(s.receiptNo)}</div>
+          ${p.location ? `<div class="text-[11px] text-slate-500">${escapeHTML(p.location)}</div>` : ""}
+          ${p.phone ? `<div class="text-[11px] text-slate-500">Tel: ${escapeHTML(p.phone)}</div>` : ""}
+          ${p.tin ? `<div class="text-[11px] text-slate-500">TIN: ${escapeHTML(p.tin)}</div>` : ""}
+          <div class="text-[11px] text-slate-500">${escapeHTML(s.dateTime)}</div>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between"><span>Customer:</span><strong>${escapeHTML(s.customer)}</strong></div>
+          <div class="flex justify-between"><span>Sold By:</span><strong>${escapeHTML(s.soldBy)}</strong></div>
+          <div class="flex justify-between"><span>Device:</span><strong>${escapeHTML(s.brand)} ${escapeHTML(s.model)} (${escapeHTML(s.condition)})</strong></div>
+          <div class="flex justify-between"><span>IMEI:</span><strong class="font-mono">${escapeHTML(s.imei)}</strong></div>
+          ${s.bh ? `<div class="flex justify-between"><span>Battery Health:</span><strong>${escapeHTML(s.bh)}</strong></div>` : ""}
+          ${s.flags?.length ? `<div class="flex justify-between"><span>Status Flags:</span><strong>${escapeHTML(s.flags.join(", "))}</strong></div>` : ""}
+        </div>
+        <div class="border-t border-dashed border-slate-300 pt-2 space-y-1">
+          <div class="flex justify-between text-sm"><span>Total Paid:</span><strong>${formatTZS(s.totalAmount)}</strong></div>
+          <div class="flex justify-between text-slate-500"><span>Payment Mode:</span><span>${escapeHTML(s.paymentMode)}</span></div>
+        </div>
+        ${p.receiptFooter ? `<div class="pt-2 text-center text-[11px] text-slate-500">${escapeHTML(p.receiptFooter)}</div>` : ""}
+      `;
+      document.getElementById("receipt-modal").classList.remove("hidden");
+      document.getElementById("receipt-modal").classList.add("flex");
+    };
+
+    window.closeReceiptModal = () => {
+      document.getElementById("receipt-modal").classList.add("hidden");
+      document.getElementById("receipt-modal").classList.remove("flex");
+    };
+
+    window.downloadReceiptPNG = async () => {
+      const target = document.getElementById("receipt-content");
+      const canvas = await html2canvas(target, { backgroundColor: "#ffffff", scale: 2 });
+      const slug = (state.shopProfile?.shopName || "Receipt").replace(/[^a-zA-Z0-9_-]+/g, "-");
+      const link = document.createElement("a");
+      link.download = `${slug}-Receipt-${Date.now()}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    };
+
+    window.addStaffAccount = async () => {
+      if (currentUser?.role !== "Admin") return;
+      const name = document.getElementById("new-staff-name").value.trim();
+      const username = document.getElementById("new-staff-user").value.trim().toLowerCase();
+      const password = document.getElementById("new-staff-pass").value;
+      const role = document.getElementById("new-staff-role").value;
+      if (!name || !username || !password) return showToast("Fill all staff fields.", "error");
+      if (state.users.some(u => u.username.toLowerCase() === username)) return showToast("Username exists.", "error");
+
+      const u = { id: "u-" + Date.now(), name, username, passwordHash: hashPass(password), role };
+      state.users.push(u);
+      await persistItem("users", u);
+      document.getElementById("new-staff-name").value = "";
+      document.getElementById("new-staff-user").value = "";
+      document.getElementById("new-staff-pass").value = "";
+      renderAll();
+      showToast("Staff account added!");
+    };
+
+    function renderDashboard() {
+      const isAdmin = currentUser?.role === "Admin";
+      const validSales = state.sales.filter(s => s.status !== "Returned");
+      const totalRevenue = validSales.reduce((a, s) => a + Number(s.amountPaid || 0), 0);
+      const totalDebts = validSales.reduce((a, s) => a + Number(s.balanceDue || 0), 0);
+      const inStockCount = state.stock.filter(p => p.remarks === "In Stock").length;
+
+      const cards = [
+        { label: "Collected Revenue", value: formatTZS(totalRevenue), color: "text-emerald-400" },
+        { label: "Active Debts (Madeni)", value: formatTZS(totalDebts), color: "text-amber-400" },
+        { label: "Phones In Stock", value: String(inStockCount), color: "text-indigo-400" }
+      ];
+      if (isAdmin) {
+        cards.push({ label: "Net Sales Volume (Admin)", value: formatTZS(validSales.reduce((a, s) => a + Number(s.totalAmount || 0), 0)), color: "text-cyan-400" });
+      }
+
+      document.getElementById("kpi-grid").innerHTML = cards.map(c => `
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="text-xs font-semibold text-slate-400">${escapeHTML(c.label)}</div>
+          <div class="mt-2 text-xl font-extrabold tabular-nums ${c.color}">${escapeHTML(c.value)}</div>
+        </div>
+      `).join("");
+
+      const byStaff = {};
+      validSales.forEach(s => {
+        byStaff[s.soldBy] = byStaff[s.soldBy] || { count: 0, total: 0 };
+        byStaff[s.soldBy].count += 1;
+        byStaff[s.soldBy].total += Number(s.totalAmount || 0);
+      });
+      document.getElementById("staff-performance").innerHTML = Object.entries(byStaff).length
+        ? Object.entries(byStaff).map(([name, d]) => `
+          <div class="flex items-center justify-between rounded-xl bg-slate-950 px-4 py-3 text-xs">
+            <span class="font-bold text-white">${escapeHTML(name)}</span>
+            <span class="text-slate-400">${d.count} sales • ${isAdmin ? formatTZS(d.total) : "Hidden"}</span>
+          </div>
+        `).join("")
+        : `<p class="text-xs text-slate-500">No sales recorded yet.</p>`;
+
+      document.getElementById("recent-activity").innerHTML = state.sales.slice(0, 6).map(s => `
+        <div class="flex items-center justify-between rounded-xl bg-slate-950 px-4 py-2.5 text-xs">
+          <div>
+            <div class="font-semibold text-white">${escapeHTML(s.brand)} ${escapeHTML(s.model)} → ${escapeHTML(s.customer)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHTML(s.dateTime)} • ${escapeHTML(s.soldBy)}</div>
+          </div>
+          <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+            s.status === "Returned" ? "bg-rose-500/20 text-rose-300" : s.balanceDue > 0 ? "bg-amber-500/20 text-amber-300" : "bg-emerald-500/20 text-emerald-300"
+          }">${escapeHTML(s.status)}</span>
+        </div>
+      `).join("") || `<p class="text-xs text-slate-500">No activity yet.</p>`;
+    }
+
+    window.renderStockTable = () => {
+      const q = (document.getElementById("stock-search")?.value || "").toLowerCase();
+      const rem = document.getElementById("stock-filter-remarks")?.value || "ALL";
+      const rows = state.stock.filter(p =>
+        (rem === "ALL" || p.remarks === rem) &&
+        (`${p.brand} ${p.model} ${p.imei} ${p.condition}`.toLowerCase().includes(q))
+      );
+      document.getElementById("stock-tbody").innerHTML = rows.map(p => `
+        <tr class="hover:bg-slate-900/50">
+          <td class="px-4 py-3 font-semibold text-white">${escapeHTML(p.brand)} ${escapeHTML(p.model)}</td>
+          <td class="px-4 py-3 font-mono text-slate-300">${escapeHTML(p.imei)}</td>
+          <td class="px-4 py-3"><span class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px]">${escapeHTML(p.condition)}</span></td>
+          <td class="px-4 py-3 text-amber-300">${escapeHTML([...(p.flags || []), p.bh ? `BH:${p.bh}` : ""].filter(Boolean).join(", ") || "Clean")}</td>
+          <td class="px-4 py-3 font-semibold text-emerald-400 tabular-nums">${formatTZS(p.sellPrice)}</td>
+          <td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold ${p.remarks === "In Stock" ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-700 text-slate-300"}">${escapeHTML(p.remarks)}</span></td>
+          <td class="px-4 py-3 text-right">
+            <button onclick="deletePhone('${p.id}')" class="text-rose-400 hover:underline">Delete</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No stock records.</td></tr>`;
+    };
+
+    window.renderDebtsTable = () => {
+      const debts = state.sales.filter(s => s.status !== "Returned" && Number(s.balanceDue || 0) > 0);
+      document.getElementById("debts-tbody").innerHTML = debts.map(s => `
+        <tr>
+          <td class="px-4 py-3 font-semibold text-white">${escapeHTML(s.customer)} <div class="text-[11px] text-slate-500">${escapeHTML(s.customerPhone || "")}</div></td>
+          <td class="px-4 py-3">${escapeHTML(s.brand)} ${escapeHTML(s.model)} <div class="font-mono text-[11px] text-slate-400">${escapeHTML(s.imei)}</div></td>
+          <td class="px-4 py-3 tabular-nums">${formatTZS(s.totalAmount)}</td>
+          <td class="px-4 py-3 text-emerald-400 tabular-nums">${formatTZS(s.amountPaid)}</td>
+          <td class="px-4 py-3 font-bold text-amber-400 tabular-nums">${formatTZS(s.balanceDue)}</td>
+          <td class="px-4 py-3 text-right space-x-2">
+            <button onclick="openDebtModal('${s.id}')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">Pay</button>
+            <button onclick="markSaleReturned('${s.id}')" class="rounded-lg bg-rose-600/80 px-2.5 py-1 text-[11px] font-bold text-white">Return/Fail</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No active debts.</td></tr>`;
+    };
+
+    window.renderHistoryTable = () => {
+      const q = (document.getElementById("history-search")?.value || "").toLowerCase();
+      const rows = state.sales.filter(s => `${s.receiptNo} ${s.customer} ${s.imei} ${s.brand} ${s.model}`.toLowerCase().includes(q));
+      document.getElementById("history-tbody").innerHTML = rows.map(s => {
+        const canReceipt = s.status !== "Returned" && Number(s.balanceDue || 0) === 0;
+        return `
+          <tr>
+            <td class="px-4 py-3 text-slate-400">${escapeHTML(s.dateTime)}</td>
+            <td class="px-4 py-3 font-semibold text-white">${escapeHTML(s.customer)}</td>
+            <td class="px-4 py-3">${escapeHTML(s.brand)} ${escapeHTML(s.model)} <div class="font-mono text-[11px] text-slate-400">${escapeHTML(s.imei)}</div></td>
+            <td class="px-4 py-3">${escapeHTML(s.soldBy)}</td>
+            <td class="px-4 py-3 font-semibold tabular-nums">${formatTZS(s.totalAmount)}</td>
+            <td class="px-4 py-3"><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${s.status === "Returned" ? "bg-rose-500/20 text-rose-300" : s.balanceDue > 0 ? "bg-amber-500/20 text-amber-300" : "bg-emerald-500/20 text-emerald-300"}">${escapeHTML(s.status)}</span></td>
+            <td class="px-4 py-3 text-right space-x-2">
+              ${canReceipt
+                ? `<button onclick="viewReceiptById('${s.id}')" class="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white">Receipt</button>`
+                : `<span class="text-[11px] text-slate-500">Locked</span>`
+              }
+              ${s.status !== "Returned"
+                ? `<button onclick="markSaleReturned('${s.id}')" class="rounded-lg border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300">Return</button>`
+                : ""
+              }
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No records yet.</td></tr>`;
+    };
+
+    function renderStaffList() {
+      const el = document.getElementById("staff-list");
+      el.innerHTML = state.users.map(u => `
+        <div class="flex items-center justify-between rounded-xl bg-slate-950 px-4 py-2.5 text-xs">
+          <div><strong class="text-white">${escapeHTML(u.name)}</strong> <span class="text-slate-400">(@${escapeHTML(u.username)})</span></div>
+          <span class="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-indigo-300">${escapeHTML(u.role)}</span>
+        </div>
+      `).join("");
+
+      const sel = document.getElementById("pos-seller");
+      if (sel) {
+        sel.innerHTML = state.users.map(u => `<option value="${escapeHTML(u.name)}">${escapeHTML(u.name)} (${escapeHTML(u.role)})</option>`).join("");
+      }
+    }
+
+    function renderAll() {
+      applyShopBranding();
+      renderDashboard();
+      renderPosStockDropdown();
+      window.renderStockTable();
+      window.renderDebtsTable();
+      window.renderHistoryTable();
+      renderStaffList();
+    }
+
+    window.exportBackupJSON = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `TechWorld-Kumbukumbu-${Date.now()}.json`;
+      a.click();
+    };
+
+    window.exportSalesCSV = () => {
+      const header = ["Receipt", "DateTime", "Customer", "Brand", "Model", "IMEI", "SoldBy", "Total", "Paid", "Balance", "Status"];
+      const lines = [header.join(",")].concat(
+        state.sales.map(s => [s.receiptNo, s.dateTime, s.customer, s.brand, s.model, s.imei, s.soldBy, s.totalAmount, s.amountPaid, s.balanceDue, s.status].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(","))
+      );
+      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `TechWorld-Sales-${Date.now()}.csv`;
+      a.click();
+    };
+
+    initCloud();
+    renderAll();
+  </script>
+</body>
+</html>
